@@ -1,0 +1,6 @@
+{
+  "name": "شطرنج العرب | ArabChess Arena",
+  "description": "100% free unlimited bilingual Arabic/English chess platform with Stockfish Web Worker engine, in-browser AI commentator & coach, neural TTS voice, Game Review 2.0, puzzles, and interactive lessons.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,293 @@
+{
+  "entities": {
+    "PlayerPublic": {
+      "title": "PlayerPublic",
+      "description": "Public chess player profile with unique usernameKey, Elo starting at 100, and zero PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 3, "maxLength": 20 },
+        "usernameKey": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^u_[a-f0-9]+$" },
+        "avatarLetter": { "type": "string", "minLength": 1, "maxLength": 2 },
+        "eloRapid": { "type": "number" },
+        "eloBlitz": { "type": "number" },
+        "eloBullet": { "type": "number" },
+        "eloPuzzles": { "type": "number" },
+        "wins": { "type": "number" },
+        "losses": { "type": "number" },
+        "draws": { "type": "number" },
+        "countryCode": { "type": "string", "minLength": 2, "maxLength": 4, "pattern": "^[A-Z]+$" },
+        "plan": { "type": "string", "enum": ["free", "starter", "gold", "academy"] },
+        "banned": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "username",
+        "usernameKey",
+        "avatarLetter",
+        "eloRapid",
+        "eloBlitz",
+        "eloBullet",
+        "eloPuzzles",
+        "wins",
+        "losses",
+        "draws",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UsernameClaim": {
+      "title": "UsernameClaim",
+      "description": "Atomic unique reservation document enforcing case-insensitive username uniqueness across all players.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 3, "maxLength": 20 },
+        "usernameKey": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^u_[a-f0-9]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "usernameKey", "createdAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Owner-only private account metadata containing email PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "OnlineGame": {
+      "title": "OnlineGame",
+      "description": "Real-time multiplayer chess game room synced via Firestore with anti-cheat tracking.",
+      "type": "object",
+      "properties": {
+        "gameId": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 4, "maxLength": 8, "pattern": "^[A-Z0-9]+$" },
+        "status": { "type": "string", "enum": ["waiting", "active", "finished", "cancelled"] },
+        "timeControlId": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "initialSeconds": { "type": "number" },
+        "incrementSeconds": { "type": "number" },
+        "whiteUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "whiteName": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "whiteElo": { "type": "number" },
+        "blackUid": { "type": "string", "maxLength": 128 },
+        "blackName": { "type": "string", "maxLength": 24 },
+        "blackElo": { "type": "number" },
+        "fen": { "type": "string", "minLength": 10, "maxLength": 120 },
+        "pgn": { "type": "string", "maxLength": 4000 },
+        "turn": { "type": "string", "enum": ["w", "b"] },
+        "lastMoveUci": { "type": "string", "maxLength": 8 },
+        "lastMoveSan": { "type": "string", "maxLength": 16 },
+        "movesCount": { "type": "number" },
+        "whiteTimeMs": { "type": "number" },
+        "blackTimeMs": { "type": "number" },
+        "whiteWarnings": { "type": "number" },
+        "blackWarnings": { "type": "number" },
+        "antiCheatLog": { "type": "string", "maxLength": 200 },
+        "result": { "type": "string", "enum": ["ongoing", "white", "black", "draw"] },
+        "resultReason": { "type": "string", "maxLength": 64 },
+        "winnerUid": { "type": "string", "maxLength": 128 },
+        "isRated": { "type": "boolean" },
+        "inviteTargetUid": { "type": "string", "maxLength": 128 },
+        "inviteTargetName": { "type": "string", "maxLength": 24 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "gameId",
+        "code",
+        "status",
+        "timeControlId",
+        "initialSeconds",
+        "incrementSeconds",
+        "whiteUid",
+        "whiteName",
+        "whiteElo",
+        "blackUid",
+        "blackName",
+        "blackElo",
+        "fen",
+        "pgn",
+        "turn",
+        "lastMoveUci",
+        "lastMoveSan",
+        "movesCount",
+        "whiteTimeMs",
+        "blackTimeMs",
+        "whiteWarnings",
+        "blackWarnings",
+        "antiCheatLog",
+        "result",
+        "resultReason",
+        "winnerUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Tournament": {
+      "title": "Tournament",
+      "description": "Real-time Arena or Swiss chess tournament room with bounded participant counter and zero PII.",
+      "type": "object",
+      "properties": {
+        "tournamentId": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 48 },
+        "description": { "type": "string", "maxLength": 180 },
+        "format": { "type": "string", "enum": ["arena", "swiss"] },
+        "status": { "type": "string", "enum": ["open", "active", "finished"] },
+        "timeControlId": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "initialSeconds": { "type": "number" },
+        "incrementSeconds": { "type": "number" },
+        "durationMinutes": { "type": "number" },
+        "maxPlayers": { "type": "number" },
+        "creatorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "creatorName": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "participantsCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "tournamentId",
+        "title",
+        "description",
+        "format",
+        "status",
+        "timeControlId",
+        "initialSeconds",
+        "incrementSeconds",
+        "durationMinutes",
+        "maxPlayers",
+        "creatorUid",
+        "creatorName",
+        "participantsCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TournamentParticipant": {
+      "title": "TournamentParticipant",
+      "description": "Public participant entry inside a tournament subcollection (no PII, bounded scoring).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "elo": { "type": "number" },
+        "score": { "type": "number" },
+        "wins": { "type": "number" },
+        "losses": { "type": "number" },
+        "draws": { "type": "number" },
+        "streak": { "type": "number" },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "username",
+        "elo",
+        "score",
+        "wins",
+        "losses",
+        "draws",
+        "streak",
+        "joinedAt",
+        "updatedAt"
+      ]
+    },
+    "RtcSignal": {
+      "title": "RtcSignal",
+      "description": "Ephemeral WebRTC SDP/ICE signaling document scoped strictly to the two match participants (zero PII).",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["offer", "answer", "candidate", "hangup"] },
+        "payload": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromUid", "type", "payload", "createdAt"]
+    },
+    "FriendChat": {
+      "title": "FriendChat",
+      "description": "Direct friend-to-friend chat thread keyed by deterministic sorted participant hash with zero PII.",
+      "type": "object",
+      "properties": {
+        "chatId": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uidA": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uidB": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nameA": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "nameB": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "countryA": { "type": "string", "minLength": 2, "maxLength": 4, "pattern": "^[A-Z]+$" },
+        "countryB": { "type": "string", "minLength": 2, "maxLength": 4, "pattern": "^[A-Z]+$" },
+        "lastMessage": { "type": "string", "maxLength": 300 },
+        "lastSenderUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "chatId",
+        "uidA",
+        "uidB",
+        "nameA",
+        "nameB",
+        "lastMessage",
+        "lastSenderUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Individual direct message inside a participant-gated friend chat thread.",
+      "type": "object",
+      "properties": {
+        "messageId": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["messageId", "senderUid", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/players/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerPublic" },
+      "description": "Public chess profile with unique usernameKey and Elo ratings starting at 100."
+    },
+    "/usernames/{usernameKey}": {
+      "schema": { "$ref": "#/entities/UsernameClaim" },
+      "description": "Unique lowercase hex-encoded username claim collection enforcing no duplicates."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Owner-only private account data containing PII email."
+    },
+    "/games/{gameId}": {
+      "schema": { "$ref": "#/entities/OnlineGame" },
+      "description": "Live online multiplayer chess matches with auto-matchmaking and anti-cheat counters."
+    },
+    "/games/{gameId}/rtc/{signalId}": {
+      "schema": { "$ref": "#/entities/RtcSignal" },
+      "description": "Participant-only ephemeral WebRTC signaling messages for optional online camera & mic."
+    },
+    "/tournaments/{tournamentId}": {
+      "schema": { "$ref": "#/entities/Tournament" },
+      "description": "Live Arena and Swiss chess tournaments created and played by real users."
+    },
+    "/tournaments/{tournamentId}/participants/{userId}": {
+      "schema": { "$ref": "#/entities/TournamentParticipant" },
+      "description": "Bounded public standings subcollection for each tournament."
+    },
+    "/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/FriendChat" },
+      "description": "Participant-only direct friend chat threads."
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Participant-only real-time messages within a friend chat thread."
+    }
+  }
+}

@@ -1,0 +1,758 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Reusable Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() &&
+        request.auth.token.email == 'ali.hany.a.rajab@gmail.com';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUsernameKey(key) {
+      return key is string && key.size() >= 4 && key.size() <= 128 && key.matches('^u_[a-f0-9]+$');
+    }
+
+    // Validation Blueprint: Public Player Profile (NO PII)
+    function isValidPlayerPublic(data, userId) {
+      return data.keys().hasAll([
+        'uid', 'username', 'usernameKey', 'avatarLetter',
+        'eloRapid', 'eloBlitz', 'eloBullet', 'eloPuzzles',
+        'wins', 'losses', 'draws',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'username', 'usernameKey', 'avatarLetter',
+        'eloRapid', 'eloBlitz', 'eloBullet', 'eloPuzzles',
+        'wins', 'losses', 'draws',
+        'countryCode', 'plan', 'banned',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.uid is string && data.uid == userId && data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.username is string && data.username.size() >= 3 && data.username.size() <= 20 &&
+      isValidUsernameKey(data.usernameKey) &&
+      data.avatarLetter is string && data.avatarLetter.size() >= 1 && data.avatarLetter.size() <= 2 &&
+      data.eloRapid is number && data.eloRapid >= 100 && data.eloRapid <= 3500 &&
+      data.eloBlitz is number && data.eloBlitz >= 100 && data.eloBlitz <= 3500 &&
+      data.eloBullet is number && data.eloBullet >= 100 && data.eloBullet <= 3500 &&
+      data.eloPuzzles is number && data.eloPuzzles >= 100 && data.eloPuzzles <= 3500 &&
+      data.wins is number && data.wins >= 0 && data.wins <= 1000000 &&
+      data.losses is number && data.losses >= 0 && data.losses <= 1000000 &&
+      data.draws is number && data.draws >= 0 && data.draws <= 1000000 &&
+      (!('countryCode' in data) || (data.countryCode is string && data.countryCode.size() >= 2 && data.countryCode.size() <= 4 && data.countryCode.matches('^[A-Z]+$'))) &&
+      (!('plan' in data) || (data.plan in ['free', 'starter', 'gold', 'academy'])) &&
+      (!('banned' in data) || (data.banned is bool)) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: Unique Username Reservation Claim
+    function isValidUsernameClaim(data, usernameKey) {
+      return data.keys().hasAll(['uid', 'username', 'usernameKey', 'createdAt']) &&
+      data.keys().hasOnly(['uid', 'username', 'usernameKey', 'createdAt']) &&
+      data.uid is string && data.uid == request.auth.uid && data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.username is string && data.username.size() >= 3 && data.username.size() <= 20 &&
+      data.usernameKey is string && data.usernameKey == usernameKey && isValidUsernameKey(data.usernameKey) &&
+      data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: Private User Account (PII)
+    function isValidUserPrivate(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt']) &&
+      data.keys().hasOnly(['uid', 'email', 'createdAt', 'updatedAt']) &&
+      data.uid is string && data.uid == userId && data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.email is string && data.email.size() <= 160 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: Online Chess Game (with Anti-Cheat warnings)
+    function isValidOnlineGame(data, gameId) {
+      return data.keys().hasAll([
+        'gameId', 'code', 'status', 'timeControlId',
+        'initialSeconds', 'incrementSeconds',
+        'whiteUid', 'whiteName', 'whiteElo',
+        'blackUid', 'blackName', 'blackElo',
+        'fen', 'pgn', 'turn', 'lastMoveUci', 'lastMoveSan',
+        'movesCount', 'whiteTimeMs', 'blackTimeMs',
+        'whiteWarnings', 'blackWarnings', 'antiCheatLog',
+        'result', 'resultReason', 'winnerUid',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'gameId', 'code', 'status', 'timeControlId',
+        'initialSeconds', 'incrementSeconds',
+        'whiteUid', 'whiteName', 'whiteElo',
+        'blackUid', 'blackName', 'blackElo',
+        'fen', 'pgn', 'turn', 'lastMoveUci', 'lastMoveSan',
+        'movesCount', 'whiteTimeMs', 'blackTimeMs',
+        'whiteWarnings', 'blackWarnings', 'antiCheatLog',
+        'result', 'resultReason', 'winnerUid',
+        'isRated', 'inviteTargetUid', 'inviteTargetName',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.gameId is string && data.gameId == gameId && data.gameId.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.code is string && data.code.size() >= 4 && data.code.size() <= 8 && data.code.matches('^[A-Z0-9]+$') &&
+      data.status in ['waiting', 'active', 'finished', 'cancelled'] &&
+      data.timeControlId is string && data.timeControlId.size() >= 2 && data.timeControlId.size() <= 32 &&
+      data.initialSeconds is number && data.initialSeconds >= 30 && data.initialSeconds <= 3600 &&
+      data.incrementSeconds is number && data.incrementSeconds >= 0 && data.incrementSeconds <= 60 &&
+      data.whiteUid is string && data.whiteUid.size() >= 1 && data.whiteUid.size() <= 128 && data.whiteUid.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.whiteName is string && data.whiteName.size() >= 1 && data.whiteName.size() <= 24 &&
+      data.whiteElo is number && data.whiteElo >= 100 && data.whiteElo <= 3500 &&
+      data.blackUid is string && data.blackUid.size() <= 128 &&
+      data.blackName is string && data.blackName.size() <= 24 &&
+      data.blackElo is number && data.blackElo >= 0 && data.blackElo <= 3500 &&
+      data.fen is string && data.fen.size() >= 10 && data.fen.size() <= 120 &&
+      data.pgn is string && data.pgn.size() <= 4000 &&
+      data.turn in ['w', 'b'] &&
+      data.lastMoveUci is string && data.lastMoveUci.size() <= 8 &&
+      data.lastMoveSan is string && data.lastMoveSan.size() <= 16 &&
+      data.movesCount is number && data.movesCount >= 0 && data.movesCount <= 600 &&
+      data.whiteTimeMs is number && data.whiteTimeMs >= 0 && data.whiteTimeMs <= 3600000 &&
+      data.blackTimeMs is number && data.blackTimeMs >= 0 && data.blackTimeMs <= 3600000 &&
+      data.whiteWarnings is number && data.whiteWarnings >= 0 && data.whiteWarnings <= 5 &&
+      data.blackWarnings is number && data.blackWarnings >= 0 && data.blackWarnings <= 5 &&
+      data.antiCheatLog is string && data.antiCheatLog.size() <= 200 &&
+      data.result in ['ongoing', 'white', 'black', 'draw'] &&
+      data.resultReason is string && data.resultReason.size() <= 64 &&
+      data.winnerUid is string && data.winnerUid.size() <= 128 &&
+      (!('isRated' in data) || (data.isRated is bool)) &&
+      (!('inviteTargetUid' in data) || (data.inviteTargetUid is string && data.inviteTargetUid.size() <= 128 && (data.inviteTargetUid == '' || data.inviteTargetUid.matches('^[a-zA-Z0-9_\\-]+$')))) &&
+      (!('inviteTargetName' in data) || (data.inviteTargetName is string && data.inviteTargetName.size() <= 24)) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isGameParticipant() {
+      return isSignedIn() && (existing().whiteUid == request.auth.uid || existing().blackUid == request.auth.uid);
+    }
+
+    function isCurrentTurnOwner() {
+      return (existing().turn == 'w' && existing().whiteUid == request.auth.uid && incoming().turn == 'b') ||
+        (existing().turn == 'b' && existing().blackUid == request.auth.uid && incoming().turn == 'w');
+    }
+
+    function validEloStep(nextVal, prevVal) {
+      return nextVal >= 100 && nextVal <= 3500 && (nextVal - prevVal) <= 50 && (prevVal - nextVal) <= 50;
+    }
+
+    function validOutcomeStep() {
+      return incoming().wins >= existing().wins && incoming().wins <= existing().wins + 1 &&
+        incoming().losses >= existing().losses && incoming().losses <= existing().losses + 1 &&
+        incoming().draws >= existing().draws && incoming().draws <= existing().draws + 1 &&
+        ((incoming().wins - existing().wins) + (incoming().losses - existing().losses) + (incoming().draws - existing().draws)) <= 1;
+    }
+
+    function hasPlayerProfile() {
+      return exists(/databases/$(database)/documents/players/$(request.auth.uid));
+    }
+
+    function isNotBanned() {
+      return hasPlayerProfile() && (
+        !('banned' in get(/databases/$(database)/documents/players/$(request.auth.uid)).data) ||
+        get(/databases/$(database)/documents/players/$(request.auth.uid)).data.banned == false
+      );
+    }
+
+    function ownsUsernameClaimAfter(usernameKey) {
+      return getAfter(/databases/$(database)/documents/usernames/$(usernameKey)).data.uid == request.auth.uid;
+    }
+
+    // Atomic Unique Username Reservations (zero duplicates allowed)
+    match /usernames/{usernameKey} {
+      allow get: if isSignedIn() && isValidId(usernameKey);
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(usernameKey) &&
+        isValidUsernameClaim(incoming(), usernameKey) &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(usernameKey) &&
+        (existing().uid == request.auth.uid || isAdmin());
+    }
+
+    // Public Player Profiles (No PII; supports Leaderboard, Online Match Display & Admin Panel)
+    match /players/{userId} {
+      allow get: if isValidId(userId) && isSignedIn();
+      allow list: if isSignedIn() && (existing().eloRapid >= 100 || isAdmin());
+
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidPlayerPublic(incoming(), userId) &&
+        incoming().eloRapid == 100 &&
+        incoming().eloBlitz == 100 &&
+        incoming().eloBullet == 100 &&
+        incoming().eloPuzzles == 100 &&
+        incoming().wins == 0 &&
+        incoming().losses == 0 &&
+        incoming().draws == 0 &&
+        (!('plan' in incoming()) || incoming().plan == 'free') &&
+        (!('banned' in incoming()) || incoming().banned == false) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        ownsUsernameClaimAfter(incoming().usernameKey);
+
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidPlayerPublic(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Admin management: activate/revoke plans, ban/unban users
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['plan', 'banned', 'updatedAt'])
+          ) ||
+          // Player self-update (cannot alter plan or banned status)
+          (
+            isOwner(userId) &&
+            (!('banned' in existing()) || existing().banned == false) &&
+            validEloStep(incoming().eloRapid, existing().eloRapid) &&
+            validEloStep(incoming().eloBlitz, existing().eloBlitz) &&
+            validEloStep(incoming().eloBullet, existing().eloBullet) &&
+            validEloStep(incoming().eloPuzzles, existing().eloPuzzles) &&
+            validOutcomeStep() &&
+            (
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['username', 'usernameKey', 'avatarLetter', 'countryCode', 'updatedAt']) &&
+                (
+                  incoming().usernameKey == existing().usernameKey ||
+                  ownsUsernameClaimAfter(incoming().usernameKey)
+                )
+              ) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['countryCode', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['eloRapid', 'wins', 'losses', 'draws', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['eloBlitz', 'wins', 'losses', 'draws', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['eloBullet', 'wins', 'losses', 'draws', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['eloPuzzles', 'updatedAt'])
+            )
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Owner-Only Private Account Metadata (PII isolated)
+    match /users/{userId}/private/{docId} {
+      allow get: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidId(docId) &&
+        docId == 'account' &&
+        isOwner(userId) &&
+        isValidUserPrivate(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidId(docId) &&
+        docId == 'account' &&
+        isOwner(userId) &&
+        isValidUserPrivate(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // Real-Time Online Multiplayer Chess Games
+    match /games/{gameId} {
+      allow get: if isValidId(gameId) && isSignedIn() && (
+        existing().status == 'waiting' ||
+        existing().whiteUid == request.auth.uid ||
+        existing().blackUid == request.auth.uid ||
+        (('inviteTargetUid' in existing()) && existing().inviteTargetUid == request.auth.uid) ||
+        isAdmin()
+      );
+
+      allow list: if isSignedIn() && (
+        existing().status == 'waiting' ||
+        existing().whiteUid == request.auth.uid ||
+        existing().blackUid == request.auth.uid ||
+        (('inviteTargetUid' in existing()) && existing().inviteTargetUid == request.auth.uid) ||
+        isAdmin()
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(gameId) &&
+        isValidOnlineGame(incoming(), gameId) &&
+        incoming().whiteUid == request.auth.uid &&
+        incoming().blackUid == '' &&
+        incoming().blackName == '' &&
+        incoming().blackElo == 0 &&
+        incoming().status == 'waiting' &&
+        incoming().result == 'ongoing' &&
+        incoming().resultReason == '' &&
+        incoming().winnerUid == '' &&
+        incoming().movesCount == 0 &&
+        incoming().whiteWarnings == 0 &&
+        incoming().blackWarnings == 0 &&
+        incoming().antiCheatLog == '' &&
+        incoming().turn == 'w' &&
+        incoming().whiteTimeMs == incoming().initialSeconds * 1000 &&
+        incoming().blackTimeMs == incoming().initialSeconds * 1000 &&
+        (
+          !('inviteTargetUid' in incoming()) ||
+          incoming().inviteTargetUid == '' ||
+          (incoming().inviteTargetUid != request.auth.uid && incoming().isRated == false)
+        ) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isNotBanned();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(gameId) &&
+        isValidOnlineGame(incoming(), gameId) &&
+        incoming().gameId == existing().gameId &&
+        incoming().code == existing().code &&
+        incoming().timeControlId == existing().timeControlId &&
+        incoming().initialSeconds == existing().initialSeconds &&
+        incoming().incrementSeconds == existing().incrementSeconds &&
+        incoming().whiteUid == existing().whiteUid &&
+        incoming().whiteName == existing().whiteName &&
+        incoming().whiteElo == existing().whiteElo &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        // Terminal State Locking: finished/cancelled games are permanently locked
+        existing().status in ['waiting', 'active'] &&
+        (
+          // Action 1: Auto-match or accept friend challenge as Black
+          (
+            existing().status == 'waiting' &&
+            existing().whiteUid != request.auth.uid &&
+            (
+              !('inviteTargetUid' in existing()) ||
+              existing().inviteTargetUid == '' ||
+              existing().inviteTargetUid == request.auth.uid
+            ) &&
+            incoming().status == 'active' &&
+            incoming().blackUid == request.auth.uid &&
+            incoming().blackUid != '' &&
+            incoming().blackName.size() >= 1 &&
+            incoming().blackElo >= 100 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'blackUid', 'blackName', 'blackElo', 'updatedAt']) &&
+            isNotBanned()
+          ) ||
+          // Action 2: Creator cancels search or invited friend declines challenge
+          (
+            existing().status == 'waiting' &&
+            (
+              existing().whiteUid == request.auth.uid ||
+              (('inviteTargetUid' in existing()) && existing().inviteTargetUid == request.auth.uid)
+            ) &&
+            incoming().status == 'cancelled' &&
+            incoming().result == existing().result &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resultReason', 'updatedAt'])
+          ) ||
+          // Action 3: Active participant whose turn it is plays a chess move
+          (
+            existing().status == 'active' &&
+            isGameParticipant() &&
+            isCurrentTurnOwner() &&
+            incoming().status == 'active' &&
+            incoming().blackUid == existing().blackUid &&
+            incoming().movesCount == existing().movesCount + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fen', 'pgn', 'turn', 'lastMoveUci', 'lastMoveSan',
+              'movesCount', 'whiteTimeMs', 'blackTimeMs', 'updatedAt'
+            ])
+          ) ||
+          // Action 4: Finish game (checkmate, draw, resign, timeout, anti-cheat forfeit)
+          (
+            existing().status == 'active' &&
+            isGameParticipant() &&
+            incoming().status == 'finished' &&
+            incoming().result in ['white', 'black', 'draw'] &&
+            incoming().blackUid == existing().blackUid &&
+            incoming().movesCount >= existing().movesCount &&
+            incoming().movesCount <= existing().movesCount + 1 &&
+            (
+              (incoming().result == 'white' && incoming().winnerUid == existing().whiteUid) ||
+              (incoming().result == 'black' && incoming().winnerUid == existing().blackUid) ||
+              (incoming().result == 'draw' && incoming().winnerUid == '')
+            ) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fen', 'pgn', 'turn', 'lastMoveUci', 'lastMoveSan',
+              'movesCount', 'whiteTimeMs', 'blackTimeMs',
+              'whiteWarnings', 'blackWarnings', 'antiCheatLog',
+              'status', 'result', 'resultReason', 'winnerUid', 'updatedAt'
+            ])
+          ) ||
+          // Action 5: Self-reported anti-cheat violation warning during active game
+          (
+            existing().status == 'active' &&
+            isGameParticipant() &&
+            incoming().status == 'active' &&
+            incoming().blackUid == existing().blackUid &&
+            (
+              (
+                existing().whiteUid == request.auth.uid &&
+                incoming().whiteWarnings == existing().whiteWarnings + 1 &&
+                incoming().blackWarnings == existing().blackWarnings &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['whiteWarnings', 'antiCheatLog', 'updatedAt'])
+              ) ||
+              (
+                existing().blackUid == request.auth.uid &&
+                incoming().blackWarnings == existing().blackWarnings + 1 &&
+                incoming().whiteWarnings == existing().whiteWarnings &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['blackWarnings', 'antiCheatLog', 'updatedAt'])
+              )
+            )
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(gameId);
+
+      // Validation Blueprint: Ephemeral WebRTC Signaling (Participant-Only, NO PII)
+      function isValidRtcSignal(data) {
+        return data.keys().hasAll(['fromUid', 'type', 'payload', 'createdAt']) &&
+          data.keys().hasOnly(['fromUid', 'type', 'payload', 'createdAt']) &&
+          data.fromUid is string && data.fromUid == request.auth.uid && data.fromUid.matches('^[a-zA-Z0-9_\\-]+$') &&
+          data.type in ['offer', 'answer', 'candidate', 'hangup'] &&
+          data.payload is string && data.payload.size() >= 1 && data.payload.size() <= 4000 &&
+          data.createdAt is timestamp;
+      }
+
+      function isParentGameParticipant(gId) {
+        return exists(/databases/$(database)/documents/games/$(gId)) && (
+          get(/databases/$(database)/documents/games/$(gId)).data.whiteUid == request.auth.uid ||
+          get(/databases/$(database)/documents/games/$(gId)).data.blackUid == request.auth.uid
+        );
+      }
+
+      match /rtc/{signalId} {
+        allow get: if isVerifiedUser() && isValidId(gameId) && isValidId(signalId) && isParentGameParticipant(gameId);
+        allow list: if isVerifiedUser() && isValidId(gameId) && isParentGameParticipant(gameId);
+        allow create: if isVerifiedUser() &&
+          isValidId(gameId) &&
+          isValidId(signalId) &&
+          isParentGameParticipant(gameId) &&
+          isValidRtcSignal(incoming()) &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(gameId) && isValidId(signalId) && isParentGameParticipant(gameId);
+      }
+    }
+
+    // Validation Blueprint: Public Tournament Room (NO PII)
+    function isValidTournament(data, tournamentId) {
+      return data.keys().hasAll([
+        'tournamentId', 'title', 'description', 'format', 'status',
+        'timeControlId', 'initialSeconds', 'incrementSeconds',
+        'durationMinutes', 'maxPlayers',
+        'creatorUid', 'creatorName', 'participantsCount',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'tournamentId', 'title', 'description', 'format', 'status',
+        'timeControlId', 'initialSeconds', 'incrementSeconds',
+        'durationMinutes', 'maxPlayers',
+        'creatorUid', 'creatorName', 'participantsCount',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.tournamentId is string && data.tournamentId == tournamentId && data.tournamentId.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.title is string && data.title.size() >= 3 && data.title.size() <= 48 &&
+      data.description is string && data.description.size() <= 180 &&
+      data.format in ['arena', 'swiss'] &&
+      data.status in ['open', 'active', 'finished'] &&
+      data.timeControlId is string && data.timeControlId.size() >= 2 && data.timeControlId.size() <= 32 &&
+      data.initialSeconds is number && data.initialSeconds >= 30 && data.initialSeconds <= 3600 &&
+      data.incrementSeconds is number && data.incrementSeconds >= 0 && data.incrementSeconds <= 60 &&
+      data.durationMinutes is number && data.durationMinutes >= 10 && data.durationMinutes <= 180 &&
+      data.maxPlayers is number && data.maxPlayers >= 4 && data.maxPlayers <= 128 &&
+      data.creatorUid is string && data.creatorUid.size() >= 1 && data.creatorUid.size() <= 128 && data.creatorUid.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 24 &&
+      data.participantsCount is number && data.participantsCount >= 0 && data.participantsCount <= 128 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: Tournament Participant Standings (NO PII)
+    function isValidTournamentParticipant(data, userId) {
+      return data.keys().hasAll([
+        'uid', 'username', 'elo', 'score', 'wins', 'losses', 'draws', 'streak',
+        'joinedAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'username', 'elo', 'score', 'wins', 'losses', 'draws', 'streak',
+        'joinedAt', 'updatedAt'
+      ]) &&
+      data.uid is string && data.uid == userId && data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.username is string && data.username.size() >= 1 && data.username.size() <= 24 &&
+      data.elo is number && data.elo >= 100 && data.elo <= 3500 &&
+      data.score is number && data.score >= 0 && data.score <= 500 &&
+      data.wins is number && data.wins >= 0 && data.wins <= 200 &&
+      data.losses is number && data.losses >= 0 && data.losses <= 200 &&
+      data.draws is number && data.draws >= 0 && data.draws <= 200 &&
+      data.streak is number && data.streak >= 0 && data.streak <= 100 &&
+      data.joinedAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // Live Real-User Tournaments Arena
+    match /tournaments/{tournamentId} {
+      allow get: if isValidId(tournamentId) && isSignedIn();
+      allow list: if isSignedIn() && existing().status in ['open', 'active', 'finished'];
+
+      allow create: if isVerifiedUser() &&
+        isValidId(tournamentId) &&
+        isValidTournament(incoming(), tournamentId) &&
+        incoming().creatorUid == request.auth.uid &&
+        incoming().status == 'open' &&
+        incoming().participantsCount == 1 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        hasPlayerProfile();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(tournamentId) &&
+        isValidTournament(incoming(), tournamentId) &&
+        incoming().tournamentId == existing().tournamentId &&
+        incoming().title == existing().title &&
+        incoming().description == existing().description &&
+        incoming().format == existing().format &&
+        incoming().timeControlId == existing().timeControlId &&
+        incoming().initialSeconds == existing().initialSeconds &&
+        incoming().incrementSeconds == existing().incrementSeconds &&
+        incoming().durationMinutes == existing().durationMinutes &&
+        incoming().maxPlayers == existing().maxPlayers &&
+        incoming().creatorUid == existing().creatorUid &&
+        incoming().creatorName == existing().creatorName &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        existing().status in ['open', 'active'] &&
+        (
+          // Action 1: Creator transitions status (open -> active / finished, active -> finished)
+          (
+            existing().creatorUid == request.auth.uid &&
+            incoming().participantsCount == existing().participantsCount &&
+            (
+              (existing().status == 'open' && incoming().status in ['active', 'finished']) ||
+              (existing().status == 'active' && incoming().status == 'finished')
+            ) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) ||
+          // Action 2: Verified player atomically joins tournament
+          (
+            existing().status in ['open', 'active'] &&
+            incoming().status == existing().status &&
+            incoming().participantsCount == existing().participantsCount + 1 &&
+            incoming().participantsCount <= existing().maxPlayers &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['participantsCount', 'updatedAt']) &&
+            hasPlayerProfile() &&
+            !exists(/databases/$(database)/documents/tournaments/$(tournamentId)/participants/$(request.auth.uid)) &&
+            existsAfter(/databases/$(database)/documents/tournaments/$(tournamentId)/participants/$(request.auth.uid))
+          ) ||
+          // Action 3: Verified player atomically leaves while open
+          (
+            existing().status == 'open' &&
+            incoming().status == existing().status &&
+            incoming().participantsCount == existing().participantsCount - 1 &&
+            incoming().participantsCount >= 0 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['participantsCount', 'updatedAt']) &&
+            exists(/databases/$(database)/documents/tournaments/$(tournamentId)/participants/$(request.auth.uid)) &&
+            !existsAfter(/databases/$(database)/documents/tournaments/$(tournamentId)/participants/$(request.auth.uid))
+          )
+        );
+
+      allow delete: if false;
+
+      match /participants/{userId} {
+        allow get: if isValidId(tournamentId) && isValidId(userId) && isSignedIn();
+        allow list: if isValidId(tournamentId) && isSignedIn();
+
+        allow create: if isVerifiedUser() &&
+          isValidId(tournamentId) &&
+          isValidId(userId) &&
+          isOwner(userId) &&
+          isValidTournamentParticipant(incoming(), userId) &&
+          incoming().score == 0 &&
+          incoming().wins == 0 &&
+          incoming().losses == 0 &&
+          incoming().draws == 0 &&
+          incoming().streak == 0 &&
+          incoming().joinedAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasPlayerProfile() &&
+          existsAfter(/databases/$(database)/documents/tournaments/$(tournamentId)) &&
+          getAfter(/databases/$(database)/documents/tournaments/$(tournamentId)).data.status in ['open', 'active'];
+
+        allow update: if isVerifiedUser() &&
+          isValidId(tournamentId) &&
+          isValidId(userId) &&
+          isOwner(userId) &&
+          isValidTournamentParticipant(incoming(), userId) &&
+          incoming().uid == existing().uid &&
+          incoming().joinedAt == existing().joinedAt &&
+          incoming().updatedAt == request.time &&
+          get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.status == 'active' &&
+          incoming().wins >= existing().wins && incoming().wins <= existing().wins + 1 &&
+          incoming().losses >= existing().losses && incoming().losses <= existing().losses + 1 &&
+          incoming().draws >= existing().draws && incoming().draws <= existing().draws + 1 &&
+          ((incoming().wins - existing().wins) + (incoming().losses - existing().losses) + (incoming().draws - existing().draws)) == 1 &&
+          incoming().score >= existing().score &&
+          incoming().score <= existing().score + 3 &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['score', 'wins', 'losses', 'draws', 'streak', 'updatedAt']);
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(tournamentId) &&
+          isValidId(userId) &&
+          isOwner(userId) &&
+          get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.status == 'open';
+      }
+    }
+
+    // Validation Blueprint: Direct Friend Chat Thread (Participant-only, NO PII)
+    function isValidFriendChat(data, chatId) {
+      return data.keys().hasAll([
+        'chatId', 'uidA', 'uidB', 'nameA', 'nameB',
+        'lastMessage', 'lastSenderUid', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'chatId', 'uidA', 'uidB', 'nameA', 'nameB',
+        'countryA', 'countryB',
+        'lastMessage', 'lastSenderUid', 'createdAt', 'updatedAt'
+      ]) &&
+      data.chatId is string && data.chatId == chatId && data.chatId.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.uidA is string && data.uidA.size() >= 1 && data.uidA.size() <= 128 && data.uidA.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.uidB is string && data.uidB.size() >= 1 && data.uidB.size() <= 128 && data.uidB.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.uidA != data.uidB &&
+      data.nameA is string && data.nameA.size() >= 1 && data.nameA.size() <= 24 &&
+      data.nameB is string && data.nameB.size() >= 1 && data.nameB.size() <= 24 &&
+      (!('countryA' in data) || (data.countryA is string && data.countryA.size() >= 2 && data.countryA.size() <= 4 && data.countryA.matches('^[A-Z]+$'))) &&
+      (!('countryB' in data) || (data.countryB is string && data.countryB.size() >= 2 && data.countryB.size() <= 4 && data.countryB.matches('^[A-Z]+$'))) &&
+      data.lastMessage is string && data.lastMessage.size() <= 300 &&
+      data.lastSenderUid is string && data.lastSenderUid.size() <= 128 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: Direct Friend Chat Message (Participant-only, NO PII)
+    function isValidChatMessage(data, messageId) {
+      return data.keys().hasAll(['messageId', 'senderUid', 'text', 'createdAt']) &&
+      data.keys().hasOnly(['messageId', 'senderUid', 'text', 'createdAt']) &&
+      data.messageId is string && data.messageId == messageId && data.messageId.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 && data.senderUid.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.text is string && data.text.size() >= 1 && data.text.size() <= 1000 &&
+      data.createdAt is timestamp;
+    }
+
+    function isChatDocParticipant() {
+      return isSignedIn() && (existing().uidA == request.auth.uid || existing().uidB == request.auth.uid);
+    }
+
+    function isParentChatParticipant(cId) {
+      return exists(/databases/$(database)/documents/chats/$(cId)) && (
+        get(/databases/$(database)/documents/chats/$(cId)).data.uidA == request.auth.uid ||
+        get(/databases/$(database)/documents/chats/$(cId)).data.uidB == request.auth.uid
+      );
+    }
+
+    // Direct Friend-to-Friend Real-Time Chat
+    match /chats/{chatId} {
+      allow get: if isValidId(chatId) && isSignedIn() && (
+        resource == null ||
+        existing().uidA == request.auth.uid ||
+        existing().uidB == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow list: if isSignedIn() && (
+        existing().uidA == request.auth.uid ||
+        existing().uidB == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(chatId) &&
+        isValidFriendChat(incoming(), chatId) &&
+        (incoming().uidA == request.auth.uid || incoming().uidB == request.auth.uid) &&
+        incoming().uidA < incoming().uidB &&
+        incoming().lastMessage == '' &&
+        incoming().lastSenderUid == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isNotBanned();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(chatId) &&
+        isValidFriendChat(incoming(), chatId) &&
+        isChatDocParticipant() &&
+        incoming().chatId == existing().chatId &&
+        incoming().uidA == existing().uidA &&
+        incoming().uidB == existing().uidB &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().lastSenderUid == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'lastSenderUid', 'updatedAt']) &&
+        isNotBanned();
+
+      allow delete: if isAdmin() && isValidId(chatId);
+
+      match /messages/{messageId} {
+        allow get: if isValidId(chatId) && isValidId(messageId) && isSignedIn() && (
+          isParentChatParticipant(chatId) || isAdmin()
+        );
+        allow list: if isValidId(chatId) && isSignedIn() && (
+          isParentChatParticipant(chatId) || isAdmin()
+        );
+
+        allow create: if isVerifiedUser() &&
+          isValidId(chatId) &&
+          isValidId(messageId) &&
+          isParentChatParticipant(chatId) &&
+          isValidChatMessage(incoming(), messageId) &&
+          incoming().senderUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          isNotBanned();
+
+        allow update: if false;
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(chatId) &&
+          isValidId(messageId) &&
+          (isAdmin() || existing().senderUid == request.auth.uid);
+      }
+    }
+  }
+}
